@@ -1,17 +1,55 @@
 {
-  "title": "Fishing Assistant",
   "config": {
     "step": {
       "user": {
-        "title": "Add Fishing Location",
-        "description": "Set up a fishing location with target species and water body type.",
+        "title": "Add fishing location",
+        "description": "Pick the spot on the map, the target species and the type of water.",
         "data": {
           "name": "Location name",
-          "latitude": "Latitude",
-          "longitude": "Longitude",
+          "location": "Location",
           "fish": "Target species",
-          "body_type": "Body type"
+          "body_type": "Water type"
         }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach Open-Meteo",
+      "name_required": "Enter a name",
+      "name_exists": "Another location already uses this name",
+      "fish_required": "Choose at least one species"
+    },
+    "abort": {
+      "already_configured": "This location is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Fishing Assistant options",
+        "data": {
+          "fish": "Target species",
+          "body_type": "Water type"
+        }
+      }
+    },
+    "error": {
+      "fish_required": "Choose at least one species"
+    }
+  },
+  "selector": {
+    "body_type": {
+      "options": {
+        "lake": "Lake",
+        "river": "River",
+        "pond": "Pond",
+        "reservoir": "Reservoir"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "fishing_score": {
+        "name": "{fish} Fishing Score"
       }
     }
   }

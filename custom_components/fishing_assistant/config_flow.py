@@ -1,116 +1,153 @@
-from __future__ import annotations
+"""Config and options flow."""
+
+from typing import Any
 
 import voluptuous as vol
-
-from homeassistant import config_entries
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.const import CONF_LATITUDE, CONF_LOCATION, CONF_LONGITUDE, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN
-from .helpers.location import resolve_location_metadata_sync
-from .fish_profiles import get_fish_species
+from .api import OpenMeteoError, async_fetch_forecast
+from .const import (
+    BODY_TYPES,
+    CONF_BODY_TYPE,
+    CONF_ELEVATION,
+    CONF_FISH,
+    CONF_TIMEZONE,
+    DOMAIN,
+)
+from .fish_profiles import FISH_PROFILES
+
+FISH_SELECTOR = selector.SelectSelector(
+    selector.SelectSelectorConfig(
+        options=[
+            selector.SelectOptionDict(value=fish, label=fish.replace("_", " ").title())
+            for fish in sorted(FISH_PROFILES)
+        ],
+        multiple=True,
+        mode=selector.SelectSelectorMode.DROPDOWN,
+    )
+)
+BODY_SELECTOR = selector.SelectSelector(
+    selector.SelectSelectorConfig(
+        options=BODY_TYPES,
+        translation_key=CONF_BODY_TYPE,
+        mode=selector.SelectSelectorMode.DROPDOWN,
+    )
+)
 
 
-class FishingAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle Fishing Assistant config flow."""
+def _slug(name: str) -> str:
+    return name.lower().replace(" ", "_")
+
+
+class FishingAssistantConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Add a fishing location."""
 
     VERSION = 2
 
-    async def async_step_user(self, user_input=None):
-        errors = {}
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for name, location, species and water type."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            name = user_input["name"]
-            lat = user_input["latitude"]
-            lon = user_input["longitude"]
-            fish = user_input["fish"]
-            body_type = user_input["body_type"]
-
-            await self.async_set_unique_id(f"{lat:.5f}_{lon:.5f}")
+            name = user_input[CONF_NAME].strip()
+            latitude = user_input[CONF_LOCATION][CONF_LATITUDE]
+            longitude = user_input[CONF_LOCATION][CONF_LONGITUDE]
+            await self.async_set_unique_id(f"{latitude:.5f}_{longitude:.5f}")
             self._abort_if_unique_id_configured()
 
-            metadata = await self.hass.async_add_executor_job(
-                resolve_location_metadata_sync, lat, lon
-            )
+            # Entity IDs are derived from the name, so it has to be unique.
+            used = {
+                _slug(entry.data.get(CONF_NAME, ""))
+                for entry in self._async_current_entries()
+            }
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            elif _slug(name) in used:
+                errors[CONF_NAME] = "name_exists"
+            elif not user_input[CONF_FISH]:
+                errors[CONF_FISH] = "fish_required"
+            else:
+                try:
+                    weather = await async_fetch_forecast(
+                        async_get_clientsession(self.hass), latitude, longitude
+                    )
+                except OpenMeteoError:
+                    errors["base"] = "cannot_connect"
+                else:
+                    return self.async_create_entry(
+                        title=name,
+                        data={
+                            CONF_NAME: name,
+                            CONF_LATITUDE: latitude,
+                            CONF_LONGITUDE: longitude,
+                            CONF_FISH: user_input[CONF_FISH],
+                            CONF_BODY_TYPE: user_input[CONF_BODY_TYPE],
+                            CONF_TIMEZONE: weather.get("timezone"),
+                            CONF_ELEVATION: weather.get("elevation"),
+                        },
+                    )
 
-            return self.async_create_entry(
-                title=name,
-                data={
-                    "name": name,
-                    "latitude": lat,
-                    "longitude": lon,
-                    "fish": fish,
-                    "body_type": body_type,
-                    "elevation": metadata.get("elevation"),
-                    "timezone": metadata.get("timezone"),
-                },
-            )
-
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME): selector.TextSelector(),
+                vol.Required(
+                    CONF_LOCATION,
+                    default={
+                        CONF_LATITUDE: self.hass.config.latitude,
+                        CONF_LONGITUDE: self.hass.config.longitude,
+                    },
+                ): selector.LocationSelector(),
+                vol.Required(CONF_FISH): FISH_SELECTOR,
+                vol.Required(CONF_BODY_TYPE, default="lake"): BODY_SELECTOR,
+            }
+        )
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({
-                vol.Required("name"): str,
-                vol.Required("latitude"): vol.Coerce(float),
-                vol.Required("longitude"): vol.Coerce(float),
-                vol.Required("fish"): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=[
-                            {"value": f, "label": f.replace("_", " ").title()}
-                            for f in sorted(get_fish_species())
-                        ],
-                        multiple=True,
-                        mode=selector.SelectSelectorMode.DROPDOWN
-                    )
-                ),
-                vol.Required("body_type"): vol.In(["lake", "river", "pond", "reservoir"]),
-            }),
-            errors=errors
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
+            errors=errors,
         )
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry):
-        return FishingAssistantOptionsFlow()
-
-    @staticmethod
-    @callback
-    def async_get_entry_title(entry: ConfigEntry) -> str:
-        """Return the title of the config entry shown in the UI."""
-        return entry.data.get("name", "Fishing Location")
+    def async_get_options_flow(config_entry: ConfigEntry) -> "FishingOptionsFlow":
+        """Return the options flow."""
+        return FishingOptionsFlow()
 
 
-class FishingAssistantOptionsFlow(config_entries.OptionsFlow):
-    """Handle options for Fishing Assistant."""
+class FishingOptionsFlow(OptionsFlowWithReload):
+    """Change species and water type."""
 
-    async def async_step_init(self, user_input=None):
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the options."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            if user_input[CONF_FISH]:
+                return self.async_create_entry(data=user_input)
+            errors[CONF_FISH] = "fish_required"
 
-        # Prefill with the last-saved options if there are any, falling back
-        # to the original entry data only for fields that were never set via
-        # the options flow yet. Reading only config_entry.data here would
-        # show stale values (e.g. the fish list from initial setup) even
-        # after the options were successfully saved and are in active use.
-        current_fish = self.config_entry.options.get(
-            "fish", self.config_entry.data.get("fish", [])
+        current = {**self.config_entry.data, **self.config_entry.options}
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_FISH): FISH_SELECTOR,
+                vol.Required(CONF_BODY_TYPE): BODY_SELECTOR,
+            }
         )
-        current_body_type = self.config_entry.options.get(
-            "body_type", self.config_entry.data.get("body_type", "lake")
-        )
-
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema({
-                vol.Required("fish", default=current_fish): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=[
-                            {"value": f, "label": f.replace("_", " ").title()}
-                            for f in sorted(get_fish_species())
-                        ],
-                        multiple=True,
-                        mode=selector.SelectSelectorMode.DROPDOWN
-                    )
-                ),
-                vol.Required("body_type", default=current_body_type):
-                    vol.In(["lake", "river", "pond", "reservoir"]),
-            })
+            data_schema=self.add_suggested_values_to_schema(
+                schema, user_input or current
+            ),
+            errors=errors,
         )

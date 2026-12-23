@@ -1,7 +1,5 @@
 {
-    "name": "Fishing Assistant",
-    "content_in_root": false,
-    "homeassistant": "2023.0.0",
-    "render_readme": true
-  }
-  
+  "name": "Fishing Assistant",
+  "homeassistant": "2025.8.0",
+  "render_readme": true
+}
