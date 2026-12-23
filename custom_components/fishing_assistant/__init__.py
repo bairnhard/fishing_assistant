@@ -1,68 +1,47 @@
-import logging
+"""The Fishing Assistant integration."""
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers import config_validation as cv
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN
-from .helpers.location import resolve_location_metadata_sync
+from .coordinator import FishingConfigEntry, FishingCoordinator
+from .sensor import unique_id
 
-_LOGGER = logging.getLogger(__name__)
-
-PLATFORMS = ["sensor"]
-
-CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PLATFORMS = [Platform.SENSOR]
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up Fishing Assistant from YAML (not used)."""
-    return True
+async def async_setup_entry(hass: HomeAssistant, entry: FishingConfigEntry) -> bool:
+    """Set up a fishing location."""
+    coordinator = FishingCoordinator(hass, entry)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
 
-
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Fishing Assistant from a config entry."""
-    _LOGGER.debug("Setting up entry: %s", entry.entry_id)
-    hass.data.setdefault(DOMAIN, {})
-    # Merge in options (set via the OptionsFlow) on top of the original
-    # entry data, so anything reading hass.data[DOMAIN][entry_id] sees the
-    # same effective config that sensor.py's async_setup_entry uses.
-    hass.data[DOMAIN][entry.entry_id] = {**entry.data, **entry.options}
+    _remove_deselected_species(hass, entry, coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(async_update_listener))
     return True
 
 
-async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload the entry whenever its options are updated (e.g. via the options flow)."""
-    await hass.config_entries.async_reload(entry.entry_id)
+def _remove_deselected_species(
+    hass: HomeAssistant, entry: FishingConfigEntry, coordinator: FishingCoordinator
+) -> None:
+    """Delete sensors of species that were removed in the options."""
+    wanted = {
+        unique_id(coordinator.settings["name"], fish)
+        for fish in coordinator.settings["fish"]
+    }
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.unique_id not in wanted:
+            registry.async_remove(entity.entity_id)
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Migrate old config entries to the latest version."""
-    _LOGGER.debug("Migrating entry %s from version %s", entry.entry_id, entry.version)
+async def async_migrate_entry(hass: HomeAssistant, entry: FishingConfigEntry) -> bool:
+    """Migrate version 1 entries. Missing timezones are now resolved on update."""
     if entry.version == 1:
-        lat = entry.data.get("latitude")
-        lon = entry.data.get("longitude")
-        if lat is None or lon is None:
-            _LOGGER.warning(
-                "Skipping timezone/elevation migration for entry %s due to missing coordinates",
-                entry.entry_id,
-            )
-            hass.config_entries.async_update_entry(entry, version=2)
-            return True
-        metadata = await hass.async_add_executor_job(resolve_location_metadata_sync, lat, lon)
-        new_data = dict(entry.data)
-        new_data["timezone"] = metadata.get("timezone", entry.data.get("timezone"))
-        new_data["elevation"] = metadata.get("elevation", entry.data.get("elevation"))
-        hass.config_entries.async_update_entry(entry, data=new_data, version=2)
-        _LOGGER.info("Successfully migrated entry %s to version 2", entry.entry_id)
-    return True
+        hass.config_entries.async_update_entry(entry, version=2)
+    return entry.version == 2
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    _LOGGER.debug("Unloading entry: %s", entry.entry_id)
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-    return unload_ok
+async def async_unload_entry(hass: HomeAssistant, entry: FishingConfigEntry) -> bool:
+    """Unload a fishing location."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

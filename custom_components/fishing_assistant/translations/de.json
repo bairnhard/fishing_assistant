@@ -1,18 +1,56 @@
 {
-    "title": "Angel-Assistent",
-    "config": {
-      "step": {
-        "user": {
-          "title": "Angelplatz hinzufügen",
-          "description": "Richten Sie einen Angelplatz mit Zielart und Gewässertyp ein.",
-          "data": {
-            "name": "Name des Ortes",
-            "latitude": "Breitengrad",
-            "longitude": "Längengrad",
-            "fish": "Zielart",
-            "body_type": "Gewässertyp"
-          }
+  "config": {
+    "step": {
+      "user": {
+        "title": "Angelplatz hinzufügen",
+        "description": "Wähle den Platz auf der Karte, die Zielfische und die Gewässerart.",
+        "data": {
+          "name": "Name des Angelplatzes",
+          "location": "Standort",
+          "fish": "Zielfische",
+          "body_type": "Gewässerart"
         }
       }
-    }    
+    },
+    "error": {
+      "cannot_connect": "Open-Meteo ist nicht erreichbar",
+      "name_required": "Gib einen Namen ein",
+      "name_exists": "Ein anderer Angelplatz hat bereits diesen Namen",
+      "fish_required": "Wähle mindestens eine Fischart"
+    },
+    "abort": {
+      "already_configured": "Dieser Standort ist bereits eingerichtet"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen für Fishing Assistant",
+        "data": {
+          "fish": "Zielfische",
+          "body_type": "Gewässerart"
+        }
+      }
+    },
+    "error": {
+      "fish_required": "Wähle mindestens eine Fischart"
+    }
+  },
+  "selector": {
+    "body_type": {
+      "options": {
+        "lake": "See",
+        "river": "Fluss",
+        "pond": "Teich",
+        "reservoir": "Stausee"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "fishing_score": {
+        "name": "{fish} Fishing Score"
+      }
+    }
   }
+}

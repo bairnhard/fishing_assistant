@@ -1,141 +1,74 @@
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://hacs.xyz/docs/setup/custom_repositories)
-[![GitHub release](https://img.shields.io/github/v/release/bairnhard/home-assistant-google-aqi?style=for-the-badge)](https://github.com/bairnhard/home-assistant-google-aqi/releases)
+[![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://hacs.xyz)
+[![GitHub release](https://img.shields.io/github/v/release/bairnhard/fishing_assistant)](https://github.com/bairnhard/fishing_assistant/releases)
 
-# 🎣 Fishing Assistant for Home Assistant
+# Fishing Assistant for Home Assistant
 
-**Fishing Assistant** is a custom integration for [Home Assistant](https://www.home-assistant.io) that predicts optimal fishing times for your favorite lakes, rivers, ponds, or reservoirs — based on weather, solunar theory, and environmental factors.
+A custom integration for [Home Assistant](https://www.home-assistant.io) that rates each day for fishing at your lakes, rivers, ponds and reservoirs, using weather and solunar theory.
 
-> _"Is today a good day to go fishing?"_  
-Let Home Assistant tell you. 🐟
+## Features
 
----
+- One score from 0 to 10 per location and species
+- Seven-day forecast with the best three-hour window of each day
+- Several locations, 33 species
+- English and German
 
-## 📦 Features
+## Installation
 
-- 🧠 Smart scoring system (0–10 scale)
-- 📍 Multiple locations & fish species
-- 🌅 Sunrise/sunset & twilight boost
-- 🌒 Moon phase, transit & Solunar periods
-- 🌦️ Live weather from Open-Meteo
-- 🗺️ Location-aware (lat/lon/zone)
-- 📈 7-day forecast with best fishing windows
-- 🔄 Auto-refreshes 4x per day
+In HACS, search for **Fishing Assistant**, download it and restart Home Assistant. Home Assistant 2025.8 or newer is required.
 
----
+Without HACS, copy `custom_components/fishing_assistant` into your configuration's `custom_components` folder and restart.
 
-## 🛠️ Installation
+## Configuration
 
-1. Copy the custom component folder:
+Go to **Settings → Devices & services → Add integration → Fishing Assistant**, then enter a name, pick the spot on the map, and choose the species and the type of water.
 
-   ```bash
-   /custom_components/fishing_assistant/
-   ```
+Use **Configure** on the integration to change species or water type later.
 
-   This folder must include:
-   - `__init__.py`
-   - `sensor.py`
-   - `score.py`
-   - `fish_profiles.py`
-   - `helpers/astro.py`
-   - `manifest.json`
+## Sensors
 
-2. Install required Python libraries:
-
-   Add these to your `requirements` or install via pip in your HA environment:
-
-   ```
-   pandas
-   aiohttp
-   skyfield
-   jplephem
-   ```
-
-3. Restart Home Assistant.
-
----
-
-## 🧭 Configuration
-
-You can add multiple fishing spots via the UI or YAML:
-
-### UI (Preferred)
-Go to **Settings → Devices & Services → Add Integration → Fishing Assistant**  
-Enter:
-- Name (e.g., “Ammersee”)
-- Coordinates or Home Assistant Zone
-- Fish species (comma-separated)
-- Body type (lake, river, pond, reservoir)
-
----
-
-## 🐟 Scoring System
-
-Each day is given a **score from 0 to 10**, where:
-
-| Score | Meaning |
-|-------|---------|
-| 0     | ❌ Stay home. Tie flies instead. |
-| 3     | 😐 Meh — maybe go if you're bored. |
-| 6     | 👍 Good conditions. Worth a shot. |
-| 8     | 🔥 Great — pack the rods! |
-| 10    | 🚨 CALL IN SICK. Risk the divorce. |
-
-### Factors considered:
-
-- ✅ **Air temperature** (proxy for water temp)
-- 🌥 **Cloud cover**
-- 💨 **Wind speed**
-- 🌧 **Precipitation**
-- 🧭 **Barometric pressure trend**
-- 🌅 **Twilight boost** (1h around sunrise/sunset)
-- 🌑 **Moon phase**
-- 🌗 **Solunar periods** (transit, underfoot, rise/set)
-- 🌊 **Water body type** (affects weightings)
-
----
-
-## 🧠 Example Sensor Output
+| Attribute | Meaning |
+|---|---|
+| `forecast` | Score and best window for each of the next seven days |
+| `next_top_window` | The next best window, today or tomorrow |
+| `window_active` | `true` while that window is running |
 
 ```yaml
-sensor.ammersee_zander_fishing_score:
-  state: 8
-  friendly_name: Ammersee (Zander) Fishing Score
-  best_window: 04:00 – 06:00
-  forecast:
-    2025-04-17:
-      score: 8
-      best_window: 04:00 – 06:00
-    2025-04-18:
-      score: 7
-      best_window: 18:00 – 20:00
+state: 7
+next_top_window: "Today: 17:00 – 20:00"
+window_active: false
+forecast:
+  "2026-12-23":
+    score: 7
+    best_window: "17:00 – 20:00"
 ```
 
----
+| Score | Meaning |
+|---|---|
+| 0 | Stay home and tie flies |
+| 3 | Go if you're bored |
+| 6 | Good conditions, worth a shot |
+| 8 | Great, pack the rods |
+| 10 | Call in sick |
 
-## 💡 Tips
+## How the score works
 
-- You can show the forecast in a Lovelace `entities` card or use `custom:weather-forecast`-like cards.
-- Pair with weather and water sensors for rich dashboards.
-- Tweak fish profiles and weights to better match local experience.
+Each hour is rated on air temperature (a proxy for water temperature), cloud cover, wind, precipitation, the pressure change over three hours, twilight, solunar periods (moon transit, underfoot, rise and set) and new moon. The water type changes the weighting. The day's score is the average of its hours.
 
----
+It is a rule of thumb, not a guarantee.
 
-## 📚 Roadmap
+## Data and privacy
 
-- 🐠 Add bait suggestions based on conditions
-- 📊 Integrate with historical catch logs
-- 🛰 Use water temperature data from satellites or hydrology APIs
-- 🌐 Multi-language support
+Weather comes from [Open-Meteo](https://open-meteo.com), which receives the coordinates of your fishing spot. Forecasts are fetched every six hours. Sun and moon times are calculated locally with [PyEphem](https://rhodesmill.org/pyephem/).
 
----
+## Contributing
 
-## 🐛 Contributing
+Issues and pull requests are welcome. Run the tests with:
 
-Issues and PRs welcome!  
-This is built with love by anglers, for anglers.
-
----
+```bash
+pip install pytest-homeassistant-custom-component "ephem==4.1.6"
+pytest
+```
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE)
